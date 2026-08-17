@@ -57,6 +57,34 @@ if ($resource === 'auth') {
     exit;
 }
 
+// Diane (read-only assistant) access — separate from session auth entirely.
+// Disabled unless both DIANE_API_TOKEN and DIANE_USER_ID are defined in config.
+// GET only, whitelisted resources only, never touches auth/profile/import/accounts/merchants.
+if (defined('DIANE_API_TOKEN') && defined('DIANE_USER_ID') && isset($_SERVER['HTTP_X_DIANE_TOKEN'])) {
+    if (!$isSecure) {
+        json_error('HTTPS required', 403);
+    }
+    if ($method !== 'GET') {
+        json_error('Method not allowed', 405);
+    }
+    if (!hash_equals(DIANE_API_TOKEN, (string)$_SERVER['HTTP_X_DIANE_TOKEN'])) {
+        json_error('Unauthenticated', 401);
+    }
+    $dianeAllowedResources = ['dashboard', 'transactions', 'budgets', 'categories', 'reports'];
+    if (!in_array($resource, $dianeAllowedResources, true)) {
+        json_error('Not found', 404);
+    }
+    define('CURRENT_USER_ID', (int)DIANE_USER_ID);
+    switch ($resource) {
+        case 'dashboard':    require __DIR__ . '/dashboard.php';    break;
+        case 'transactions': require __DIR__ . '/transactions.php'; break;
+        case 'budgets':      require __DIR__ . '/budgets.php';      break;
+        case 'categories':   require __DIR__ . '/categories.php';   break;
+        case 'reports':      require __DIR__ . '/reports.php';      break;
+    }
+    exit;
+}
+
 // All other endpoints require a valid session
 if (empty($_SESSION['user_id'])) {
     json_error('Unauthenticated', 401);
